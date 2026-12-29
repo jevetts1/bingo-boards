@@ -1,0 +1,92 @@
+rules_version = '2';
+// Every phone signs in anonymously. A phone is tied to a player by rooms/{code}/devices/{uid},
+// which can only be written by someone who has that player's secret key.
+service cloud.firestore {
+  match /databases/{db}/documents {
+    match /rooms/{code} {
+      function base() { return /databases/$(db)/documents/rooms/$(code); }
+      function room() { return get(base()).data; }
+      function signedIn() { return request.auth != null; }
+      function joined() { return signedIn() && exists(/databases/$(db)/documents/rooms/$(code)/devices/$(request.auth.uid)); }
+      function mine() { return get(/databases/$(db)/documents/rooms/$(code)/devices/$(request.auth.uid)).data.pid; }
+      function mineAfter() { return getAfter(/databases/$(db)/documents/rooms/$(code)/devices/$(request.auth.uid)).data.pid; }
+      function isMe(pid) { return joined() && mine() == pid; }
+      function player(pid) { return get(/databases/$(db)/documents/rooms/$(code)/players/$(pid)).data; }
+      function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
+
+      allow get: if signedIn();
+      allow create: if signedIn()
+        && request.resource.data.keys().hasOnly(['host', 'size', 'state', 'seats', 'created'])
+        && request.resource.data.size in [3, 4, 5]
+        && request.resource.data.state == 'lobby'
+        && request.resource.data.host == mineAfter()
+        && request.resource.data.seats.keys().hasOnly([mineAfter()]);
+      // The host moves the game on. Anyone joining adds their own seat and touches nobody else's.
+      allow update: if (isMe(resource.data.host) && changed().hasOnly(['state'])
+          && [resource.data.state, request.resource.data.state] in [['lobby', 'playing'], ['playing', 'ended'], ['ended', 'playing']])
+        || (signedIn() && !joined() && changed().hasOnly(['seats'])
+          && request.resource.data.seats.diff(resource.data.seats).affectedKeys().hasOnly([mineAfter()])
+          && request.resource.data.seats.diff(resource.data.seats).addedKeys().hasOnly([mineAfter()])
+          && request.resource.data.seats.size() <= 12);
+
+      match /keys/{pid} {
+        allow get: if isMe(pid);
+        allow create: if signedIn() && !exists(/databases/$(db)/documents/rooms/$(code)/players/$(pid))
+          && request.resource.data.keys().hasOnly(['key']) && request.resource.data.key is string && request.resource.data.key.size() >= 20;
+      }
+      match /devices/{uid} {
+        allow get: if signedIn() && request.auth.uid == uid;
+        allow create, update: if signedIn() && request.auth.uid == uid
+          && request.resource.data.keys().hasOnly(['pid', 'key'])
+          && getAfter(/databases/$(db)/documents/rooms/$(code)/keys/$(request.resource.data.pid)).data.key == request.resource.data.key;
+      }
+      match /players/{pid} {
+        function valid(d) {
+          return d.keys().hasOnly(['name', 'color', 'stamp', 'ready', 'wrote', 'ticks', 'at'])
+            && d.name is string && d.name.size() >= 1 && d.name.size() <= 14
+            && (d.color == null || (d.color is int && d.color >= 0 && d.color < 12
+              && getAfter(/databases/$(db)/documents/rooms/$(code)/colors/$(string(d.color))).data.pid == pid))
+            && d.stamp is string && (d.stamp == '' || d.stamp.matches('^[0-9a-f]{64}$'))
+            && d.ready is bool && d.wrote is int && d.wrote >= 0 && d.wrote <= 25
+            && d.ticks is int && d.ticks >= 0 && d.ticks < 33554432;
+        }
+        allow read: if joined();
+        allow create: if signedIn() && mineAfter() == pid && valid(request.resource.data) && request.resource.data.ticks == 0 && !request.resource.data.ready;
+        allow update: if isMe(pid) && valid(request.resource.data)
+          && (!('ticks' in changed()) || (resource.data.ready && room().state == 'playing'))
+          && (request.resource.data.ready || !resource.data.ready || room().state == 'lobby');
+      }
+      match /colors/{color} { // one document per colour, so two people can never hold the same one
+        allow read: if joined();
+        allow create: if isMe(request.resource.data.pid) && request.resource.data.keys().hasOnly(['pid']);
+        allow delete: if resource == null || isMe(resource.data.pid);
+      }
+      match /boards/{pid} { // what people wrote: private until the game has started and that board is finished
+        allow get: if isMe(pid) || (joined() && room().state != 'lobby' && player(pid).ready);
+        function valid(size) { return request.resource.data.keys().hasOnly(['texts']) && request.resource.data.texts is list && request.resource.data.texts.size() == size * size; }
+        allow create: if signedIn() && mineAfter() == pid && valid(getAfter(base()).data.size); // blank, while joining
+        allow update: if isMe(pid) && (room().state == 'lobby' || !player(pid).ready) && valid(room().size);
+      }
+      match /notes/{id} {
+        function placed(d) { return d.x is number && d.y is number && d.a is number && d.x > -200 && d.x < 500 && d.y > -200 && d.y < 500 && d.a > -4 && d.a < 4; }
+        allow read: if joined();
+        allow create, update: if isMe(request.resource.data.by) && request.resource.data.on != request.resource.data.by
+          && id == request.resource.data.on + '_' + request.resource.data.by && player(request.resource.data.on).ready
+          && request.resource.data.keys().hasOnly(['on', 'by', 'text', 'bits', 'x', 'y', 'a', 'made'])
+          && request.resource.data.text is string && request.resource.data.text.size() <= 40
+          && request.resource.data.bits is string && (request.resource.data.bits == '' || request.resource.data.bits.matches('^[0-9a-f]{64}$'))
+          && placed(request.resource.data);
+        allow update: if isMe(resource.data.on) && changed().hasOnly(['x', 'y', 'a']) && placed(request.resource.data);
+        allow delete: if resource == null || isMe(resource.data.on) || isMe(resource.data.by);
+      }
+      match /events/{id} { // bingo and full house, one of each per player
+        allow read: if joined();
+        allow create, update: if isMe(request.resource.data.pid) && request.resource.data.kind in ['bingo', 'full']
+          && id == request.resource.data.pid + '_' + request.resource.data.kind
+          && request.resource.data.keys().hasOnly(['pid', 'kind', 'key', 'at']) && request.resource.data.at == request.time // decides whose full house was first
+          && room().state == 'playing';
+        allow delete: if resource == null || isMe(resource.data.pid);
+      }
+    }
+  }
+}

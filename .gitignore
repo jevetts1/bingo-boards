@@ -1,0 +1,9 @@
+node_modules
+dist
+.firebase
+.firebaserc.local
+*.log
+.DS_Store
+.env*.local
+test-results
+playwright-report

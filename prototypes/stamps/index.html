@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<!-- PROTOTYPE 2, throwaway. Question: does drawing your own stamp, stamping squares, boards at any angle,
+     sticky notes and the full house burn feel right together? Fake players, nothing saved. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Bingo stamps prototype</title>
+<meta name="claude:search" content="A playable phone prototype of a multiplayer bingo app. Draw a pixel stamp, pick a colour nobody else has, write your squares, then play on a shared table of boards lying at random angles that you pinch, zoom and swipe around. Stamp your own squares, leave sticky notes on other boards, get confetti for bingo and burn everyone's boards away with a full house. Flat colours, hard corners, pixel lettering.">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Jersey+15&display=swap" rel="stylesheet">
+<style>
+:root{--ink:#17141f;--ground:#2456a6;--me:#ff5f45;--font:"Jersey 15",system-ui,sans-serif}
+*{box-sizing:border-box;min-width:0;margin:0;border-radius:0}
+[hidden]{display:none!important}
+html,body{height:100%;overflow:hidden;overscroll-behavior:none}
+body{position:fixed;inset:0;color-scheme:light;background:var(--ground);color:#fff;font:400 20px/1.1 var(--font);-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent}
+button,input,textarea{font:inherit;color:inherit;border:0;border-radius:0;background:none;padding:0;-webkit-appearance:none;appearance:none}
+button{cursor:pointer;touch-action:manipulation}
+button:focus-visible,input:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.btn{height:52px;padding:0 16px;font-size:23px;background:var(--ink);color:#fff;white-space:nowrap}
+.btn.go{background:var(--me);color:var(--ink)}
+.btn:active{translate:0 3px}
+.btn:disabled{opacity:.4}
+#table{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;outline:0}
+canvas.pad{touch-action:none;display:block;aspect-ratio:1}
+
+/* prototype controls, not part of the design */
+#proto{position:absolute;z-index:9;inset:0 0 auto;height:40px;display:flex;background:#2b2b2b;color:#bdbdbd;font-size:19px}
+#proto button{height:40px;padding:0 13px}
+#proto button[aria-pressed=true]{background:#fff;color:#111}
+#proto #test{margin-left:auto}
+#menu{position:absolute;z-index:9;top:40px;right:0;width:250px;background:#2b2b2b;color:#fff;padding:12px;display:grid;gap:10px}
+#menu div{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px}
+#menu button{height:44px;background:#454545;text-align:center}
+#menu button[aria-pressed=true]{outline:3px solid #fff;outline-offset:-3px}
+
+/* making your board */
+.page{position:absolute;z-index:4;inset:40px 0 0;background:var(--ground);display:flex;flex-direction:column;gap:12px;padding:16px 18px calc(16px + env(safe-area-inset-bottom,0px));overflow-y:auto;max-width:460px;margin:auto}
+.page h1,.panel h1{font-size:36px;font-weight:400;line-height:.95}
+.top{display:flex;justify-content:space-between;align-items:end;gap:12px}
+.end{display:flex;justify-content:space-between;gap:10px;margin-top:auto;position:sticky;bottom:0}
+#stampPad{width:min(100%,max(230px,calc(100vh - 418px)));margin:0 auto}
+.tools{display:grid;grid-template-columns:repeat(4,1fr);gap:8px}
+.tools button,.tabs button{height:44px;background:var(--ink);font-size:21px}
+.tools button[aria-pressed=true],.tabs button[aria-pressed=true]{background:#fff;color:var(--ink)}
+.starts{display:flex;justify-content:space-between;gap:6px}
+.starts button{width:48px;height:48px;padding:7px;background:#fff}
+.starts img,.sw img{width:100%;height:100%;display:block}
+.sws{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.sw{height:46px;padding:7px;display:grid;place-items:center}
+.sw img{width:32px;height:32px}
+.sw[aria-pressed=true]{outline:4px solid #fff}
+.sw:disabled{cursor:default;opacity:.45}
+
+#say{display:grid;grid-template-columns:1fr auto;gap:8px}
+#say input{height:52px;padding:0 14px;background:#fff;color:var(--ink);font-size:23px;user-select:text;-webkit-user-select:text}
+#say input::placeholder{color:#77727f}
+#grid{display:grid;gap:4px;width:min(100%,56vh);aspect-ratio:1;margin:0 auto}
+#grid button{background:#fff;color:var(--ink);display:grid;place-items:center;text-align:center;line-height:.92;overflow:hidden;padding:0 4px;overflow-wrap:anywhere}
+#grid button.no{background:#ffffff59}
+#grid button[aria-current=true]{outline:4px solid var(--me);outline-offset:-4px}
+#grid .free{background:var(--me)}
+#others{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:6px;text-align:center;font-size:17px}
+#others img{width:28px;height:28px;display:block;margin:0 auto 3px}
+
+/* table chrome */
+#bar{position:absolute;z-index:2;left:14px;right:14px;bottom:calc(14px + env(safe-area-inset-bottom,0px));display:flex;justify-content:space-between;gap:8px;pointer-events:none}
+#bar button{pointer-events:auto;flex:none;padding:0 12px}
+@media(max-width:380px){#bar button{padding:0 9px;font-size:20px}}
+#home{position:relative}
+#home b{position:absolute;top:-9px;right:-9px;min-width:26px;height:26px;padding:0 5px;background:#fff;color:var(--ink);font-weight:400;font-size:20px;line-height:25px}
+#banner{position:absolute;z-index:3;top:52px;left:14px;right:14px;max-width:440px;margin:auto;min-height:66px;padding:10px 16px;color:var(--ink);display:grid;grid-template-columns:42px 1fr auto;align-items:center;gap:13px;text-align:left;font-size:29px;line-height:.95;translate:0 -190%;visibility:hidden;transition:translate .3s cubic-bezier(.2,.9,.3,1.2),visibility 0s .3s}
+#banner.in{translate:0 0;visibility:visible;transition:translate .3s cubic-bezier(.2,.9,.3,1.2)}
+#banner img{width:42px;height:42px}
+#banner small{font-size:20px;text-decoration:underline;text-underline-offset:3px}
+#veil{position:absolute;z-index:5;inset:0}
+.panel{position:absolute;z-index:6;left:0;right:0;max-width:460px;margin:auto;background:var(--ink);padding:16px 18px}
+#scores{bottom:0;max-height:calc(100% - 90px);overflow-y:auto;overscroll-behavior:contain;padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))}
+.panel header{display:flex;justify-content:space-between;align-items:center;margin-bottom:12px}
+.panel .x{height:44px;font-size:21px;text-decoration:underline;text-underline-offset:3px}
+#list{display:grid;gap:8px}
+#list button{display:grid;grid-template-columns:1fr auto;gap:4px 10px;text-align:left;background:#fff;color:var(--ink);padding:9px 12px;font-size:25px}
+#list .n{font-size:21px;align-self:center}
+#list .c{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:3px;min-height:20px}
+#list img{width:20px;height:20px}
+#noteBox{top:40px;display:grid;gap:12px}
+#noteBox header{margin:0}
+.tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#noteBox .tabs button{background:#3a3544}
+#noteBox .tabs button[aria-pressed=true]{background:#fff}
+#paper{width:210px;height:210px;margin:0 auto;background:var(--me);color:var(--ink);display:grid;place-items:center}
+#paper textarea{width:100%;height:100%;padding:44px 14px 10px;resize:none;text-align:center;font-size:32px;line-height:.95;outline:0;user-select:text;-webkit-user-select:text}
+#paper textarea::placeholder{color:#17141f99}
+#paper canvas{width:178px}
+</style>
+</head>
+<body>
+<canvas id="table" tabindex="0" role="application" aria-label="Table of bingo boards. Pinch to zoom, swipe to move."></canvas>
+
+<nav id="proto" aria-label="Prototype"><button data-go="stamp">Stamp</button><button data-go="squares">Squares</button><button data-go="play">Table</button><button id="test" aria-expanded="false">Test</button></nav>
+<div id="menu" hidden>
+  <div id="sizes"></div>
+  <div id="grounds"></div>
+  <button data-do="note">Tom leaves you a note</button>
+  <button data-do="bingo">Priya gets bingo</button>
+  <button data-do="full">Priya gets a full house</button>
+  <button data-do="mine">You get a full house</button>
+  <button data-do="fill">Fill in my squares</button>
+</div>
+
+<section class="page" id="stamp">
+  <h1>Draw your stamp</h1>
+  <canvas class="pad" id="stampPad" aria-label="Drawing grid"></canvas>
+  <div class="tools"><button id="mirror" aria-pressed="false">Mirror</button><button id="fillIn" aria-pressed="false">Fill</button><button id="undo">Undo</button><button id="clear">Clear</button></div>
+  <div class="starts" id="starts" aria-label="Start from a shape"></div>
+  <div class="sws" id="swatches" aria-label="Your colour"></div>
+  <div class="end"><span></span><button class="btn go" id="toSquares">Next</button></div>
+</section>
+
+<section class="page" id="squares" hidden>
+  <div class="top"><h1>Write your squares</h1><span id="done"></span></div>
+  <form id="say"><input id="line" maxlength="60" autocomplete="off" enterkeyhint="next" placeholder="What might happen?" aria-label="Square"><button class="btn go">Next</button></form>
+  <div id="grid"></div>
+  <div id="others" aria-label="Everyone else"></div>
+  <div class="end"><button class="btn" id="toStamp">Stamp</button><button class="btn go" id="start">Start game</button></div>
+</section>
+
+<button id="banner" role="status"><img alt=""><span></span><small>See board</small></button>
+<div id="bar"><button class="btn go" id="home">My board<b hidden></b></button><button class="btn" id="addNote" hidden>Add note</button><button class="btn" id="ranks">Leaderboard</button></div>
+<div id="veil" hidden></div>
+<section class="panel" id="scores" hidden><header><h1>Leaderboard</h1><button class="x" data-shut>Close</button></header><div id="list"></div></section>
+<section class="panel" id="noteBox" hidden>
+  <header><h1 id="noteFor"></h1><button class="x" data-shut>Cancel</button></header>
+  <div id="paper"><textarea id="noteText" maxlength="40" placeholder="Write a note" aria-label="Note"></textarea><canvas class="pad" id="notePad" hidden aria-label="Drawing grid"></canvas></div>
+  <div class="tabs"><button id="nWrite" aria-pressed="true">Write</button><button id="nDraw" aria-pressed="false">Draw</button></div>
+  <button class="btn go" id="stick">Stick it on</button>
+</section>
+
+<script src="stamps.js"></script>
+<script src="game.js"></script>
+<script src="map.js"></script>
+<script src="board.js"></script>
+<script src="show.js"></script>
+<script src="screens.js"></script>
+</body>
+</html>
