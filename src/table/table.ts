@@ -57,6 +57,8 @@ export class Table {
   sync(d: TableData) {
     const first = !this.pieces.length, n = d.room.size, was = this.me ? score(this.me.ticks, n) : null
     this.data = d
+    const left = this.pieces.filter((p) => !d.players.some((q) => q.id === p.id)), lost = left.length > 0 && this.cam.near && left.includes(this.cam.nearest(this.pieces))
+    if (left.length) this.clear(left)
     for (const pl of d.players) {
       const seat = d.room.seats[pl.id], texts = d.boards[pl.id]
       if (!pl.ready || !texts || !seat) continue
@@ -71,12 +73,19 @@ export class Table {
       if (p.ticks !== pl.ticks) { p.ticks = pl.ticks; p.cells.forEach((c, i) => { if (c.on !== isOn(pl.ticks, i, n)) pressStamp(p, i, !c.on) }) }
     }
     this.cam.setBoards(this.pieces)
+    if (lost && this.me && !this.show) this.cam.fly(this.cam.on(this.me)) // they were looking at a board that has gone
     this.syncNotes(d, first)
     if (first && this.pieces.length) { this.resize(); const m = this.me; if (this.arrive || !m) { this.cam.jump(this.cam.everything); this.opening = REDUCED ? 0.01 : 2.3 } else this.cam.jump(this.cam.on(m)) }
     this.syncEvents(d, first)
     const now = this.me && score(this.me.ticks, n) // an extra line after bingo: a little confetti, only for you
     if (was?.lines && now && now.lines > was.lines && !now.full && !REDUCED) setTimeout(() => { this.confetti.cannons(`${Math.random()}`, 60, this.cam.w, this.cam.h, this.me!.color, this.ordered); this.dirty = true }, 330)
     this.dirty = true
+  }
+  /** Takes removed players' boards off the table. */
+  private clear(left: Piece[]) {
+    this.pieces = this.pieces.filter((p) => !left.includes(p))
+    left.forEach((p) => this.burns.delete(p))
+    if (this.show && left.includes(this.show.winner)) { this.burns.clear(); this.pieces.forEach((p) => { p.gone = false }); this.endShow() }
   }
   private syncNotes(d: TableData, first: boolean) {
     for (const p of this.pieces) {

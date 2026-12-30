@@ -7,23 +7,31 @@ service cloud.firestore {
       function base() { return /databases/$(db)/documents/rooms/$(code); }
       function room() { return get(base()).data; }
       function signedIn() { return request.auth != null; }
-      function joined() { return signedIn() && exists(/databases/$(db)/documents/rooms/$(code)/devices/$(request.auth.uid)); }
+      // Having a seat is what makes someone part of the room, so taking the seat away shuts them out of everything.
+      function joined() { return signedIn() && exists(/databases/$(db)/documents/rooms/$(code)/devices/$(request.auth.uid)) && mine() in room().seats; }
       function mine() { return get(/databases/$(db)/documents/rooms/$(code)/devices/$(request.auth.uid)).data.pid; }
       function mineAfter() { return getAfter(/databases/$(db)/documents/rooms/$(code)/devices/$(request.auth.uid)).data.pid; }
       function isMe(pid) { return joined() && mine() == pid; }
+      function seatedAfter(pid) { return pid in getAfter(base()).data.seats; }
+      function removing(pid) { return isMe(room().host) && !seatedAfter(pid); } // the host, taking this player's seat in the same write
+      function goodName() { return request.resource.data.get('name', '') is string && request.resource.data.get('name', '').size() <= 24; }
       function player(pid) { return get(/databases/$(db)/documents/rooms/$(code)/players/$(pid)).data; }
       function changed() { return request.resource.data.diff(resource.data).affectedKeys(); }
 
       allow get: if signedIn();
       allow create: if signedIn()
-        && request.resource.data.keys().hasOnly(['host', 'size', 'state', 'seats', 'created'])
+        && request.resource.data.keys().hasOnly(['host', 'size', 'state', 'seats', 'created', 'name']) && goodName()
         && request.resource.data.size in [3, 4, 5]
         && request.resource.data.state == 'lobby'
         && request.resource.data.host == mineAfter()
         && request.resource.data.seats.keys().hasOnly([mineAfter()]);
-      // The host moves the game on. Anyone joining adds their own seat and touches nobody else's.
+      // The host moves the game on, names the room and removes players. Anyone joining adds their own seat and touches nobody else's.
       allow update: if (isMe(resource.data.host) && changed().hasOnly(['state'])
           && [resource.data.state, request.resource.data.state] in [['lobby', 'playing'], ['playing', 'ended'], ['ended', 'playing']])
+        || (isMe(resource.data.host) && changed().hasOnly(['name']) && goodName())
+        || (isMe(resource.data.host) && changed().hasOnly(['seats']) && resource.data.host in request.resource.data.seats
+          && resource.data.seats.keys().hasAll(request.resource.data.seats.keys())
+          && request.resource.data.seats.diff(resource.data.seats).affectedKeys() == request.resource.data.seats.diff(resource.data.seats).removedKeys())
         || (signedIn() && !joined() && changed().hasOnly(['seats'])
           && request.resource.data.seats.diff(resource.data.seats).affectedKeys().hasOnly([mineAfter()])
           && request.resource.data.seats.diff(resource.data.seats).addedKeys().hasOnly([mineAfter()])
@@ -31,6 +39,7 @@ service cloud.firestore {
 
       match /keys/{pid} {
         allow get: if isMe(pid);
+        allow delete: if removing(pid);
         allow create: if signedIn() && !exists(/databases/$(db)/documents/rooms/$(code)/players/$(pid))
           && request.resource.data.keys().hasOnly(['key']) && request.resource.data.key is string && request.resource.data.key.size() >= 20;
       }
@@ -51,7 +60,8 @@ service cloud.firestore {
             && d.ticks is int && d.ticks >= 0 && d.ticks < 33554432;
         }
         allow read: if joined();
-        allow create: if signedIn() && mineAfter() == pid && valid(request.resource.data) && request.resource.data.ticks == 0 && !request.resource.data.ready;
+        allow delete: if removing(pid);
+        allow create: if signedIn() && mineAfter() == pid && seatedAfter(pid) && valid(request.resource.data) && request.resource.data.ticks == 0 && !request.resource.data.ready;
         allow update: if isMe(pid) && valid(request.resource.data)
           && (!('ticks' in changed()) || (resource.data.ready && room().state == 'playing'))
           && (request.resource.data.ready || !resource.data.ready || room().state == 'lobby');
@@ -59,12 +69,13 @@ service cloud.firestore {
       match /colors/{color} { // one document per colour, so two people can never hold the same one
         allow read: if joined();
         allow create: if isMe(request.resource.data.pid) && request.resource.data.keys().hasOnly(['pid']);
-        allow delete: if resource == null || isMe(resource.data.pid);
+        allow delete: if resource == null || isMe(resource.data.pid) || removing(resource.data.pid);
       }
       match /boards/{pid} { // what people wrote: private until the game has started and that board is finished
         allow get: if isMe(pid) || (joined() && room().state != 'lobby' && player(pid).ready);
         function valid(size) { return request.resource.data.keys().hasOnly(['texts']) && request.resource.data.texts is list && request.resource.data.texts.size() == size * size; }
-        allow create: if signedIn() && mineAfter() == pid && valid(getAfter(base()).data.size); // blank, while joining
+        allow delete: if removing(pid);
+        allow create: if signedIn() && mineAfter() == pid && seatedAfter(pid) && valid(getAfter(base()).data.size); // blank, while joining
         allow update: if isMe(pid) && (room().state == 'lobby' || !player(pid).ready) && valid(room().size);
       }
       match /notes/{id} {
@@ -77,7 +88,7 @@ service cloud.firestore {
           && request.resource.data.bits is string && (request.resource.data.bits == '' || request.resource.data.bits.matches('^[0-9a-f]{64}$'))
           && placed(request.resource.data);
         allow update: if isMe(resource.data.on) && changed().hasOnly(['x', 'y', 'a']) && placed(request.resource.data);
-        allow delete: if resource == null || isMe(resource.data.on) || isMe(resource.data.by);
+        allow delete: if resource == null || isMe(resource.data.on) || isMe(resource.data.by) || removing(resource.data.on) || removing(resource.data.by);
       }
       match /events/{id} { // bingo and full house, one of each per player
         allow read: if joined();
@@ -85,7 +96,7 @@ service cloud.firestore {
           && id == request.resource.data.pid + '_' + request.resource.data.kind
           && request.resource.data.keys().hasOnly(['pid', 'kind', 'key', 'at']) && request.resource.data.at == request.time // decides whose full house was first
           && room().state == 'playing';
-        allow delete: if resource == null || isMe(resource.data.pid);
+        allow delete: if resource == null || isMe(resource.data.pid) || removing(resource.data.pid);
       }
     }
   }

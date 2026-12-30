@@ -1,4 +1,4 @@
-import type { Happening, Player, Size } from './types.ts'
+import type { Happening, Player, Room, Size } from './types.ts'
 
 export const squares = (n: Size) => n * n
 /** The free centre on odd boards, or -1. */
@@ -30,3 +30,5 @@ export function ranking(players: Player[], n: Size) {
 /** The full house that burns everyone else's board. Later ones get a banner and confetti. */
 export const firstFull = (events: Happening[]): Happening | undefined =>
   events.filter((e) => e.kind === 'full').sort((a, b) => (a.at === b.at ? (a.pid < b.pid ? -1 : 1) : a.at < b.at ? -1 : 1))[0]
+
+export const roomTitle = (room: Room) => room.name || `Room ${room.code}`

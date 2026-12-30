@@ -27,6 +27,10 @@ fieldset { border: 0; padding: 0; display: grid; gap: 6px }
 .two button, .three button, .four button { height: 46px; background: var(--ink); color: #fff }
 .two button[aria-pressed=true], .three button[aria-pressed=true], .four button[aria-pressed=true] { background: #fff; color: var(--ink) }
 .four button:disabled { opacity: .4 }
+.link.name { height: auto; justify-self: start; align-self: flex-start; font-size: 19px; margin-top: -4px; padding: 4px 0 }
+.top .link { flex: none; align-self: flex-start }
+.top h1 { overflow-wrap: anywhere }
+.stack .btn { overflow: hidden; text-overflow: ellipsis }
 .top { display: flex; justify-content: space-between; align-items: end; gap: 12px }
 .end { display: flex; justify-content: space-between; gap: 10px; margin-top: auto; position: sticky; bottom: 0; background: var(--cream); padding: 10px 0 calc(14px + var(--safe-bottom)) }
 .end.tall { flex-direction: column }
@@ -62,7 +66,14 @@ input::placeholder { color: #77727f }
 .invite .link { height: auto; text-align: left; font-size: 19px; padding: 6px 0 }
 .qr { width: 100%; background: #fff; display: block }
 .people { display: grid; gap: 6px }
-.people li { display: grid; grid-template-columns: 30px 1fr auto; gap: 12px; align-items: center; background: #fff; padding: 7px 12px; font-size: 24px }
+.people li { display: grid; grid-template-columns: 30px 1fr auto auto; gap: 12px; align-items: center; background: #fff; color: var(--ink); padding: 0 12px; min-height: 46px; font-size: 24px }
+.people span { overflow-wrap: anywhere }
+.people .x { width: 44px; height: 46px; margin-right: -12px; display: grid; place-items: center }
+.people .x svg { width: 14px; height: 14px; display: block }
+.people .ask { grid-template-columns: 1fr auto auto; gap: 8px; padding-right: 0 }
+.people .ask button { height: 46px; padding: 0 12px; font-size: 21px }
+.people .ask .yes { background: var(--ink); color: #fff }
+.panel .people .ask .yes { background: var(--me); color: var(--ink) }
 .people img, .people i { width: 30px; height: 30px; display: block }
 .people b { font-weight: 400; font-size: 20px }
 

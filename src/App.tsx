@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { takeOver, useRoom } from './data/room.ts'
 import { colorOf } from './model/colors.ts'
+import { roomTitle } from './model/rules.ts'
 import { Home, Join, lastRoom, Message } from './screens/Home.tsx'
 import { Lobby } from './screens/Lobby.tsx'
 import { SquaresScreen } from './screens/Squares.tsx'
@@ -30,10 +31,14 @@ function RoomPage({ code, leave }: { code: string; leave(): void }) {
   const me = view.players.find((p) => p.id === view.pid)
   useEffect(() => { document.documentElement.style.setProperty('--me', me && me.color !== null ? colorOf(me.color) : '#ffffff'); return () => { document.documentElement.style.removeProperty('--me') } }, [me?.color]) // eslint-disable-line
 
-  useEffect(() => { if (view.status === 'in') lastRoom.set(code); if (view.status === 'missing' && lastRoom.get() === code) lastRoom.set('') }, [code, view.status])
+  useEffect(() => {
+    if (view.status === 'in' && view.room) lastRoom.set(code, roomTitle(view.room))
+    if ((view.status === 'missing' || view.status === 'removed') && lastRoom.get().code === code) lastRoom.set('', '')
+  }, [code, view.status, view.room?.name]) // eslint-disable-line
+  useEffect(() => setStep(null), [view.pid]) // joined again as someone new
 
   if (view.status === 'missing') return <Message title={`No room called ${code}`} button="Main menu" onClick={leave} />
-  if (view.status === 'stranger') return <Join code={code} leave={leave} />
+  if (view.status === 'stranger' || view.status === 'removed') return <Join code={code} title={view.room ? roomTitle(view.room) : `Room ${code}`} removed={view.status === 'removed'} leave={leave} />
   const { room } = view
   if (view.status !== 'in' || !room || !me) return null
   const at: Step | 'table' = me.ready ? (room.state === 'lobby' ? 'room' : 'table') : (step ?? (me.stamp ? 'squares' : room.host === me.id && !me.wrote ? 'room' : 'stamp'))

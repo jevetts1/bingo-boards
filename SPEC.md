@@ -4,12 +4,14 @@ For New Year's Eve, 31 December 2026. 5 to 10 people in one place, on their phon
 
 ## Playing
 
-- A host creates a room and picks 3x3, 4x4 or 5x5 for everyone. Default 4x4. On 3x3 and 5x5 the centre square is free.
+- A host creates a room, can give it a name, and picks 3x3, 4x4 or 5x5 for everyone. Default 4x4. On 3x3 and 5x5 the centre square is free.
 - People join by link, QR code or 4-letter room code, then type a name. No accounts. The phone remembers who you are.
 - Everyone writes their own squares, up to about 60 characters each.
 - Boards stay hidden while people write. Others only see progress, such as 14/16. The database blocks early reads as well as the screen.
 - The host can start at any time. All finished boards are revealed and locked.
 - Anyone unfinished or late fills in their board first. It then locks and they can start ticking.
+- The host can rename the room in the lobby, up to 24 characters. People still join with the 4-letter code.
+- The host can remove anyone else, in the lobby or from "Players" in the leaderboard. Their board, notes and colour go too. They are told, and can join again as a new player.
 - You tick and untick your own squares only. Everyone else can look. No dispute feature.
 
 ## Winning

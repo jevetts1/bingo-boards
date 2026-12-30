@@ -18,7 +18,7 @@ async function host(page: Page, name: string, size = 3) {
 }
 async function join(page: Page, code: string, name: string) { await page.goto(`/${code}`); await page.fill('#name', name); await page.getByRole('button', { name: 'Join' }).click(); await expect(page.getByText('Draw your stamp')).toBeVisible() }
 async function make(page: Page, shape: string, who: string, size = 3) {
-  await page.getByRole('button', { name: shape }).click(); await expect(page.locator('#next')).toBeEnabled(); await page.click('#next')
+  await page.getByRole('button', { name: shape, exact: true }).click(); await expect(page.locator('#next')).toBeEnabled(); await page.click('#next')
   const free = size % 2 ? (size * size - 1) / 2 : -1
   for (let i = 0; i < size * size; i++) if (i !== free) { await page.fill('#line', `${who} thing ${i}`); await page.keyboard.press('Enter') }
   await page.click('#ready')
@@ -39,13 +39,13 @@ test('making a board: strokes only draw, colours are taken, writing is saved', a
   await drag([[.5, .5], [.5, .9]]); expect(await inked()).toBeGreaterThan(one) // starts on a drawn pixel, still draws
   await drag([[.9, .5], [.1, .5]]); expect(await inked()).toBeGreaterThan(one)
   await a.page.getByRole('button', { name: 'Undo' }).click(); await a.page.getByRole('button', { name: 'Clear' }).click(); expect(await inked()).toBe(0)
-  await a.page.getByRole('button', { name: 'Ghost' }).click()
-  await a.page.getByRole('button', { name: 'Teal' }).click(); await expect(a.page.getByRole('button', { name: 'Teal' })).toHaveAttribute('aria-pressed', 'true')
+  await a.page.getByRole('button', { name: 'Ghost', exact: true }).click()
+  await a.page.getByRole('button', { name: 'Teal', exact: true }).click(); await expect(a.page.getByRole('button', { name: 'Teal', exact: true })).toHaveAttribute('aria-pressed', 'true')
   await join(b.page, code, 'Priya'); await expect(b.page.getByRole('button', { name: 'Teal, taken by Sam' })).toBeDisabled(); await shot(a.page, 'stamp')
   await a.page.click('#next'); await a.page.fill('#line', 'Cork hits the ceiling'); await a.page.keyboard.press('Enter'); await a.page.fill('#line', 'Neighbours complain'); await expect(a.page.locator('#ready')).toBeDisabled(); await shot(a.page, 'squares')
   await a.page.waitForTimeout(900); await a.page.reload(); await expect(a.page.locator('[data-cell="1"]')).toHaveText('Neighbours complain'); await expect(a.page.locator('#done')).toHaveText('2/16')
   await b.page.getByRole('button', { name: /^Room/ }).click(); await expect(b.page.locator('.people')).toContainText('2/16'); await shot(b.page, 'lobby')
-  await b.page.getByRole('button', { name: 'Main menu' }).click(); await b.page.getByRole('button', { name: 'Join a room' }).click(); await b.page.fill('#code', 'zzzz'); await b.page.getByRole('button', { name: 'Next' }).click(); await expect(b.page.getByText('No room called zzzz')).toBeVisible()
+  await b.page.getByRole('button', { name: 'Main menu' }).click(); await b.page.getByRole('button', { name: 'Join a room' }).click(); await b.page.fill('#code', 'zzzz'); await b.page.getByRole('button', { name: 'Next' }).click(); await expect(b.page.getByText('No room called zzzz')).toBeVisible(); await b.page.reload(); await expect(b.page.getByText('No room called zzzz')).toBeVisible()
   await b.page.getByRole('button', { name: 'Main menu' }).click(); await b.page.getByRole('button', { name: `Back to room ${code}` }).click(); await expect(b.page.getByText('Draw your stamp')).toBeVisible()
 })
 
@@ -121,7 +121,7 @@ test('losing signal: ticks wait on the phone and send when it is back', async ({
 })
 
 test('switching colour never flashes back, however fast you tap', async ({ browser }) => {
-  const a = await phone(browser, 'Sam'); await host(a.page, 'Sam'); await a.page.getByRole('button', { name: 'Ghost' }).click(); await expect(a.page.locator('#next')).toBeEnabled()
+  const a = await phone(browser, 'Sam'); await host(a.page, 'Sam'); await a.page.getByRole('button', { name: 'Ghost', exact: true }).click(); await expect(a.page.locator('#next')).toBeEnabled()
   const pick = (names: string[], gap: number) => a.page.evaluate(async ([names, gap]) => {
     const seen: string[][] = [[], [], []]; let on = true
     const look = () => { const c = document.querySelector<HTMLCanvasElement>('#stampPad')!, now = [document.querySelector('.swatches [aria-pressed=true]')?.getAttribute('aria-label') ?? 'none', [...c.getContext('2d')!.getImageData(300, 300, 1, 1).data].join(), getComputedStyle(document.querySelector('#next')!).backgroundColor]; now.forEach((v, i) => { if (seen[i].at(-1) !== v) seen[i].push(v) }); if (on) requestAnimationFrame(look) }
@@ -132,5 +132,22 @@ test('switching colour never flashes back, however fast you tap', async ({ brows
   await pick(['Teal'], 0)
   for (const s of await pick(['Red'], 0)) expect(s).toHaveLength(2) // the old colour, then the new one
   for (const s of await pick(['Teal', 'Lime', 'Red', 'Teal'], 60)) expect(s).toHaveLength(5)
-  await a.page.reload(); await a.page.getByRole('button', { name: 'My board' }).click(); await expect(a.page.getByRole('button', { name: 'Teal' })).toHaveAttribute('aria-pressed', 'true') // the last one was saved
+  await a.page.reload(); await a.page.getByRole('button', { name: 'My board' }).click(); await expect(a.page.getByRole('button', { name: 'Teal', exact: true })).toHaveAttribute('aria-pressed', 'true') // the last one was saved
+})
+
+test('naming a room and removing players', async ({ browser }) => {
+  const a = await phone(browser, 'Sam'), b = await phone(browser, 'Priya'), c = await phone(browser, 'Tom')
+  await a.page.goto('/'); await a.page.getByRole('button', { name: 'Start a room' }).click(); await a.page.fill('#name', 'Sam'); await a.page.fill('#roomName', 'NYE at ours'); await a.page.getByRole('button', { name: '3x3' }).click(); await a.page.getByRole('button', { name: 'Start room' }).click(); await a.page.waitForURL(/\/[a-z]{4}$/); const code = new URL(a.page.url()).pathname.slice(1)
+  await b.page.goto(`/${code}`); await expect(b.page.getByRole('heading', { name: 'NYE at ours' })).toBeVisible(); await Promise.all([join(b.page, code, 'Priya'), join(c.page, code, 'Tom')])
+  await a.page.getByRole('button', { name: 'Rename room' }).click(); await a.page.fill('#roomName', 'Champagne bingo'); await a.page.getByRole('button', { name: 'Save' }).click(); await b.page.getByRole('button', { name: /^Room/ }).click(); await expect(b.page.getByRole('heading', { name: 'Champagne bingo' })).toBeVisible()
+  await expect(b.page.getByRole('button', { name: /^Re(move|name)/ })).toHaveCount(0) // host only
+  await a.page.getByRole('button', { name: 'Remove Tom' }).click(); await shot(a.page, 'remove'); await a.page.getByRole('button', { name: 'Remove', exact: true }).click(); await expect(c.page.getByText('You were removed from this room.')).toBeVisible(); await shot(c.page, 'removed'); await expect(b.page.locator('.people li')).toHaveCount(2)
+  await c.page.getByRole('button', { name: 'Join' }).click(); await expect(c.page.getByText('Draw your stamp')).toBeVisible(); await expect(a.page.locator('.people li')).toHaveCount(3) // joined again
+  await a.page.getByRole('button', { name: 'My board' }).click(); await b.page.getByRole('button', { name: 'My board' }).click(); await Promise.all([make(a.page, 'Moon', 'Sam'), make(b.page, 'Heart', 'Priya'), make(c.page, 'Cat', 'Tom')]); await expect(a.page.getByText('Not finished')).toHaveCount(0); await a.page.click('#start'); await Promise.all([a, b, c].map((x) => settled(x.page, 3)))
+  const visit = async (p: Page, name: string) => { await p.evaluate((n) => table.goTo(table.pieces.find((x: any) => x.name === n).id), name); await p.waitForTimeout(1200) }
+  await Promise.all([visit(b.page, 'Sam'), visit(c.page, 'Priya')]); await b.page.click('#addNote'); await b.page.fill('#noteText', 'bye'); await b.page.click('#stick'); await expect.poll(() => a.page.evaluate(() => table.me.notes.length)).toBe(1)
+  await a.page.click('#ranks'); await a.page.click('#players'); await a.page.getByRole('button', { name: 'Remove Priya' }).click(); await shot(a.page, 'remove-table'); await a.page.getByRole('button', { name: 'Remove', exact: true }).click()
+  await expect(b.page.getByText('You were removed from this room.')).toBeVisible(); await expect.poll(() => a.page.evaluate(() => table.me.notes.length)).toBe(0); await Promise.all([settled(a.page, 2), settled(c.page, 2)]); await same(a.page, c.page)
+  expect(await c.page.evaluate(() => table.cam.nearest(table.pieces).name)).toBe('Tom') // was looking at Priya's board
+  await b.page.getByRole('button', { name: 'Main menu' }).click(); await expect(b.page.getByText(/^Back to/)).toHaveCount(0); await a.page.getByRole('button', { name: 'Back' }).click(); await a.page.getByRole('button', { name: 'Main menu' }).click(); await expect(a.page.getByRole('button', { name: 'Back to Champagne bingo' })).toBeVisible(); await shot(a.page, 'menu-named')
 })

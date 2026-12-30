@@ -7,7 +7,7 @@ import { S } from '../model/seats.ts'
 import { blank, isBlank, pack, stampUrl } from '../model/stamps.ts'
 import type { Player, Room } from '../model/types.ts'
 import { Table, type Banner } from '../table/table.ts'
-import { Invite } from './Lobby.tsx'
+import { Invite, People } from './Lobby.tsx'
 import { Pad } from './Pad.tsx'
 
 type Props = { view: RoomView; room: Room; me: Player }
@@ -48,7 +48,9 @@ export function TablePage({ view, room, me, leave }: Props & { leave(): void }) 
   useEffect(() => { table.current!.cover(!!banner) }, [banner])
   useEffect(() => { if (room.state === 'ended') setOpen('ranks') }, [room.state])
 
-  const target = view.players.find((p) => p.id === focus), shown = banner && view.players.find((p) => p.id === banner.pid)
+  const target = view.players.find((p) => p.id === focus)
+  useEffect(() => { if (open === 'note' && !target) setOpen(null) }, [open, target]) // they were removed while you were writing
+  const shown = banner && view.players.find((p) => p.id === banner.pid)
   return <div className="tablepage">
     <canvas ref={canvas} id="table" role="application" aria-label="Table of bingo boards. Pinch to zoom, swipe to move." />
     {shown && <button className="banner" style={{ background: colorOf(shown.color) }} onClick={() => { if (!show) { table.current!.goTo(shown.id); setBanner(null) } }}><img alt="" src={stampUrl(shown.stamp, INK)} /><span role="status">{banner.text}</span>{shown.id !== me.id && !show && <small>See board</small>}</button>}
@@ -64,13 +66,14 @@ export function TablePage({ view, room, me, leave }: Props & { leave(): void }) 
 }
 
 function Leaderboard({ view, room, me, close, visit, leave }: Props & { leave(): void; close(): void; visit(id: string): void }) {
-  const [more, setMore] = useState<'invite' | 'end' | null>(null), over = room.state === 'ended', host = room.host === me.id
+  const [more, setMore] = useState<'invite' | 'end' | 'players' | null>(null), over = room.state === 'ended', host = room.host === me.id
   return <section className="panel low" aria-label="Leaderboard">
-    <header><h1>{over ? 'Final leaderboard' : 'Leaderboard'}</h1><button className="link" onClick={close}>Close</button></header>
-    <ol className="ranks">{ranking(view.players, room.size).map((p) => <li key={p.id}><button data-player={p.name} onClick={() => visit(p.id)}><span>{p.name}</span><span className="n">{p.lines} {p.lines === 1 ? 'line' : 'lines'}</span><span className="c">{Array.from({ length: p.count }, (_, i) => <img key={i} alt="" src={stampUrl(p.stamp, colorOf(p.color))} />)}</span></button></li>)}</ol>
-    {more === 'invite' && <Invite code={room.code} own={`${location.origin}/${room.code}#me=${me.id}.${view.secret}`} />}
+    <header><h1>{more === 'players' ? 'Players' : over ? 'Final leaderboard' : 'Leaderboard'}</h1><button className="link" onClick={close}>Close</button></header>
+    {more === 'players' ? <People view={view} room={room} me={me} /> : <ol className="ranks">{ranking(view.players, room.size).map((p) => <li key={p.id}><button data-player={p.name} onClick={() => visit(p.id)}><span>{p.name}</span><span className="n">{p.lines} {p.lines === 1 ? 'line' : 'lines'}</span><span className="c">{Array.from({ length: p.count }, (_, i) => <img key={i} alt="" src={stampUrl(p.stamp, colorOf(p.color))} />)}</span></button></li>)}</ol>}
+    {more === 'invite' && <Invite room={room} own={`${location.origin}/${room.code}#me=${me.id}.${view.secret}`} />}
     {more === 'end' && <div className="sure"><p>End the game for everyone?</p><div className="row"><button className="btn light" onClick={() => setMore(null)}>Cancel</button><button className="btn go" id="endNow" onClick={() => { setMore(null); setState(room.code, 'ended').catch(console.error) }}>End game</button></div></div>}
-    {more !== 'end' && <div className="row menu"><button className="btn light" onClick={() => setMore(more ? null : 'invite')}>Invite</button><button className="btn light" onClick={leave}>Main menu</button>{host && (over ? <button className="btn light" id="reopen" onClick={() => { setState(room.code, 'playing').catch(console.error); close() }}>Reopen game</button> : <button className="btn light" id="end" onClick={() => setMore('end')}>End game</button>)}</div>}
+    {more === 'players' && <div className="row menu"><button className="btn light" onClick={() => setMore(null)}>Back</button></div>}
+    {more !== 'end' && more !== 'players' && <div className="row menu"><button className="btn light" onClick={() => setMore(more ? null : 'invite')}>Invite</button><button className="btn light" onClick={leave}>Main menu</button>{host && <button className="btn light" id="players" onClick={() => setMore('players')}>Players</button>}{host && (over ? <button className="btn light" id="reopen" onClick={() => { setState(room.code, 'playing').catch(console.error); close() }}>Reopen game</button> : <button className="btn light" id="end" onClick={() => setMore('end')}>End game</button>)}</div>}
   </section>
 }
 

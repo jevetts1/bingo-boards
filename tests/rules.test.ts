@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { assertFails, assertSucceeds, initializeTestEnvironment, type RulesTestEnvironment } from '@firebase/rules-unit-testing'
-import { deleteDoc, doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch, type Firestore } from 'firebase/firestore'
+import { deleteDoc, deleteField, doc, getDoc, serverTimestamp, setDoc, updateDoc, writeBatch, type Firestore } from 'firebase/firestore'
 import { afterAll, beforeAll, beforeEach, expect, it } from 'vitest'
 
 let env: RulesTestEnvironment
@@ -84,6 +84,20 @@ it("stops anyone announcing someone else's bingo", async () => {
 it('moves a player to another phone only with their key', async () => {
   await assertFails(setDoc(at(as('u9'), 'devices', 'u9'), { pid: 'p1', key: key('p2') })); await assertFails(getDoc(at(as('u2'), 'keys', 'p1')))
   await assertSucceeds(setDoc(at(as('u9'), 'devices', 'u9'), { pid: 'p1', key: key('p1') })); await assertSucceeds(updateDoc(at(as('u9'), 'players', 'p1'), { stamp }))
+})
+it('lets the host remove a player, who is then shut out until they join again', async () => {
+  await finish('u1', 'p1'); await finish('u2', 'p2'); await start(); await assertSucceeds(join('u3', 'p3', 2)); await finish('u3', 'p3'); await setDoc(at(as('u2'), 'notes', 'p1_p2'), note); await setDoc(at(as('u2'), 'notes', 'p3_p2'), { ...note, on: 'p3' })
+  await assertFails(deleteDoc(at(as('u1'), 'notes', 'p3_p2'))); await assertFails(deleteDoc(at(as('u1'), 'boards', 'p2'))) // only as part of a removal
+  const remove = (uid: string, pid: string) => { const db = as(uid), b = writeBatch(db); b.update(doc(db, 'rooms', room), { [`seats.${pid}`]: deleteField() }); for (const n of ['notes/p1_p2', 'notes/p3_p2', `events/${pid}_bingo`, `events/${pid}_full`, `boards/${pid}`, `keys/${pid}`, `players/${pid}`]) b.delete(at(db, ...n.split('/'))); return b.commit() }
+  await assertFails(remove('u2', 'p3')); await assertFails(remove('u1', 'p1')); await assertFails(updateDoc(doc(as('u1'), 'rooms', room), { seats: {} }))
+  await assertFails(updateDoc(doc(as('u1'), 'rooms', room), { 'seats.p2': deleteField(), 'seats.p1': seat(7) }))
+  await assertSucceeds(remove('u1', 'p2'))
+  await assertFails(getDoc(at(as('u2'), 'players', 'p1'))); await assertFails(getDoc(at(as('u2'), 'boards', 'p1'))); await assertFails(setDoc(at(as('u2'), 'notes', 'p1_p2'), note)); await assertFails(setDoc(at(as('u2'), 'players', 'p2'), player))
+  await assertSucceeds(join('u2', 'p4', 3)); await assertSucceeds(getDoc(at(as('u2'), 'players', 'p1')))
+})
+it('lets only the host name the room', async () => {
+  const name = (uid: string, n: unknown) => updateDoc(doc(as(uid), 'rooms', room), { name: n })
+  await assertSucceeds(name('u1', 'New Year')); await assertSucceeds(name('u1', '')); await assertFails(name('u2', 'Mine now')); await assertFails(name('u1', 'x'.repeat(25))); await assertFails(name('u1', 5))
 })
 it('shows strangers nothing but the room itself', async () => {
   await assertSucceeds(getDoc(doc(as('u9'), 'rooms', room))); await assertFails(getDoc(at(as('u9'), 'players', 'p1')))
