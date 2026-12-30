@@ -32,3 +32,7 @@ export const firstFull = (events: Happening[]): Happening | undefined =>
   events.filter((e) => e.kind === 'full').sort((a, b) => (a.at === b.at ? (a.pid < b.pid ? -1 : 1) : a.at < b.at ? -1 : 1))[0]
 
 export const roomTitle = (room: Room) => room.name || `Room ${room.code}`
+
+const some = (n: number, thing: string): [string, string] => [`${n}`, n === 1 ? thing : `${thing}s`]
+/** What someone finished with, in two parts so the podium can stack them. */
+export const scoreWords = (s: { lines: number; count: number; full: boolean }): [string, string] => (s.full ? ['Full', 'house'] : s.lines ? some(s.lines, 'bingo') : some(s.count, 'square'))

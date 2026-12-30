@@ -18,7 +18,9 @@ For New Year's Eve, 31 December 2026. 5 to 10 people in one place, on their phon
 
 - First line is bingo. Play carries on to a full house.
 - Leaderboard order: lines, then squares ticked, then who got there first. The free centre counts towards lines, not squares.
-- Only the host can end the game, after a confirmation, and can reopen it. Ending shows everyone the final leaderboard. A full house does not end the game.
+- Only the host can end the game, after a confirmation, and can reopen it. Ending shows everyone the podium. A full house does not end the game.
+- The podium: towers of bingo squares for the top three, third place first, then a pause before the winner. Each stamp drops onto its tower, which takes that player's colour and shows their name and what they got: full house, bingos, or squares if they had no bingo. The winner gets a crown and confetti. Everyone else is listed underneath.
+- A full house burn that has not played yet comes before the podium.
 - A new game means a new room.
 
 ## Stamps and colours
@@ -56,7 +58,7 @@ For New Year's Eve, 31 December 2026. 5 to 10 people in one place, on their phon
 - The main screen is a table you pinch, zoom and swipe around like a map. Boards lie at random angles from 0 to 360 degrees, and the view turns to face a board as you zoom in on it. A button returns you to your own board.
 - Name tag and stamp under each board. Markers at the screen edge show where the other boards are.
 - Cream table, `#c9c3b8`.
-- Reference: `prototypes/stamps`. The first round is in `prototypes/table`.
+- Reference: `prototypes/stamps`, and the tiles version of `prototypes/podium`. The first round is in `prototypes/table`.
 
 ## Build
 

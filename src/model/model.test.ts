@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { WORDS } from '../data/words.ts'
 import { burnMap } from '../table/burn.ts'
-import { firstFull, ranking, score } from './rules.ts'
+import { firstFull, ranking, score, scoreWords } from './rules.ts'
 import { nextSeat, touching } from './seats.ts'
-import { pack, unpack } from './stamps.ts'
+import { pack, stampBox, unpack } from './stamps.ts'
 import type { Player, Seat } from './types.ts'
 
 const ticks = (...cells: number[]) => cells.reduce((t, i) => t | (1 << i), 0)
@@ -44,6 +44,14 @@ describe('shared randomness', () => {
     }
   })
   it('burns the same way for the same event', () => { expect(burnMap(42)).toEqual(burnMap(42)); expect(burnMap(42)).not.toEqual(burnMap(43)) })
+})
+it('says what someone finished with', () => {
+  const words = (...cells: number[]) => scoreWords(score(ticks(...cells), 3)).join(' ')
+  expect([words(), words(0), words(0, 1), words(0, 1, 2), words(0, 1, 2, 6, 7, 8), words(0, 1, 2, 3, 5, 6, 7, 8)]).toEqual(['0 squares', '1 square', '2 squares', '1 bingo', '5 bingos', 'Full house'])
+})
+it('knows the gap under a short, wide stamp', () => {
+  const bar = new Uint8Array(256); bar.fill(1, 7 * 16, 9 * 16) // two rows, full width
+  expect(stampBox(pack(bar))).toEqual({ h: 2 / 16, gap: 7 / 16 }); expect(stampBox('f'.repeat(64))).toEqual({ h: 1, gap: 0 })
 })
 it('packs a drawing into 64 characters and back', () => {
   const bits = Uint8Array.from({ length: 256 }, (_, i) => (i * 7) % 3 === 0 ? 1 : 0)

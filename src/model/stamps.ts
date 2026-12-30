@@ -45,6 +45,15 @@ export const starters = () => (made ??= [
 
 const images = new Map<string, HTMLCanvasElement>()
 /** The drawing in one colour, cropped and centred so any drawing fills the stamp. */
+
+/** How much of the square a stamp's picture fills from top to bottom, and the gap left under it. */
+export function stampBox(hex: string): { h: number; gap: number } {
+  let x0 = G, y0 = G, x1 = -1, y1 = -1
+  unpack(hex).forEach((b, i) => { if (b) { const x = i % G, y = Math.floor(i / G); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y) } })
+  if (x1 < 0) return { h: 0, gap: 0.5 }
+  const h = (y1 - y0 + 1) / Math.max(x1 - x0 + 1, y1 - y0 + 1, 7)
+  return { h, gap: (1 - h) / 2 }
+}
 export function stampImage(hex: string, color: string): HTMLCanvasElement {
   const key = color + hex
   const hit = images.get(key)

@@ -42,6 +42,8 @@ export class Table {
     this.raf = requestAnimationFrame(this.frame)
   }
   destroy() { this.stop.abort(); cancelAnimationFrame(this.raf); this.raf = -1 }
+  /** Still loading, or a full house is burning or waiting to. The podium comes after that. */
+  get busy() { return !this.pieces.length || this.opening > 0 || !!this.show || this.queue.length > 0 }
   /** Waits with full houses while someone is writing a note. */
   hold(on: boolean) { this.held = on; this.dirty = true }
   goHome() { const p = this.me; if (p) this.cam.fly(this.cam.on(p)); this.touched() }

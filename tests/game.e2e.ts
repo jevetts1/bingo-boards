@@ -71,10 +71,11 @@ test('playing together: same table, ticks, notes and leaderboard on every phone'
   await flick(320, 60, 0); await expect.poll(() => b.page.evaluate(() => table.pieces.find((x: any) => x.name === 'Sam').notes.length)).toBe(0)
   await b.page.click('#addNote'); await b.page.getByRole('button', { name: 'Draw' }).click(); const pad = (await b.page.locator('#notePad').boundingBox())!; await b.page.mouse.move(pad.x + 30, pad.y + 40); await b.page.mouse.down(); await b.page.mouse.move(pad.x + 140, pad.y + 120, { steps: 6 }); await b.page.mouse.up(); await expect(b.page.locator('#stick')).toBeEnabled(); await b.page.click('#clearNote'); await expect(b.page.locator('#stick')).toBeDisabled(); await b.page.getByRole('button', { name: 'Cancel' }).click()
   await press(a.page, 1); await press(a.page, 2); await expect(b.page.locator('.banner')).toContainText('Sam got bingo'); await expect(a.page.locator('.banner')).toContainText('You got bingo'); await a.page.waitForTimeout(500); await shot(a.page, 'bingo')
-  await c.page.click('#ranks'); await expect(c.page.locator('.ranks li').first()).toContainText('Sam'); await expect(c.page.locator('.ranks li').first()).toContainText('1 line'); await expect(c.page.locator('#end')).toHaveCount(0)
-  await a.page.click('#ranks'); await a.page.click('#end'); await shot(a.page, 'end'); await a.page.click('#endNow'); await expect(b.page.getByText('Final leaderboard')).toBeVisible()
-  await a.page.getByRole('button', { name: 'Close' }).click(); const over = await a.page.evaluate(() => table.me.ticks); await press(a.page, 8); await a.page.waitForTimeout(200); expect(await a.page.evaluate(() => table.me.ticks)).toBe(over)
-  await a.page.click('#ranks'); await a.page.click('#reopen'); await a.page.waitForTimeout(300); await press(a.page, 8); await expect.poll(() => b.page.evaluate(() => table.pieces.find((x: any) => x.name === 'Sam').ticks)).toBe(over | 256)
+  await c.page.click('#ranks'); await expect(c.page.locator('.ranks li').first()).toContainText('Sam'); await expect(c.page.locator('.ranks li').first()).toContainText('1 bingo'); await expect(c.page.locator('#end')).toHaveCount(0)
+  await a.page.click('#ranks'); await a.page.click('#end'); await shot(a.page, 'end'); await a.page.click('#endNow'); const podium = (p: Page) => p.locator('.podium [role=status]')
+  await expect(podium(a.page)).toContainText('First: Sam, 1 bingo. Second: '); for (const p of [b.page, c.page]) await expect(podium(p)).toHaveText((await podium(a.page).textContent())!) // the same podium on every phone
+  await a.page.waitForTimeout(7000); await shot(a.page, 'podium'); await a.page.getByRole('button', { name: 'See the boards' }).click(); const over = await a.page.evaluate(() => table.me.ticks); await press(a.page, 8); await a.page.waitForTimeout(200); expect(await a.page.evaluate(() => table.me.ticks)).toBe(over)
+  await a.page.click('#ranks'); await a.page.getByRole('button', { name: 'Podium' }).click(); await a.page.getByRole('button', { name: 'See the boards' }).click(); await a.page.click('#ranks'); await a.page.click('#reopen'); await expect(b.page.locator('.podium')).toHaveCount(0); await a.page.waitForTimeout(300); await press(a.page, 8); await expect.poll(() => b.page.evaluate(() => table.pieces.find((x: any) => x.name === 'Sam').ticks)).toBe(over | 256)
 })
 
 test('a full house burns on every phone, including ones that were away', async ({ browser }) => {
@@ -150,4 +151,13 @@ test('naming a room and removing players', async ({ browser }) => {
   await expect(b.page.getByText('You were removed from this room.')).toBeVisible(); await expect.poll(() => a.page.evaluate(() => table.me.notes.length)).toBe(0); await Promise.all([settled(a.page, 2), settled(c.page, 2)]); await same(a.page, c.page)
   expect(await c.page.evaluate(() => table.cam.nearest(table.pieces).name)).toBe('Tom') // was looking at Priya's board
   await b.page.getByRole('button', { name: 'Main menu' }).click(); await expect(b.page.getByText(/^Back to/)).toHaveCount(0); await a.page.getByRole('button', { name: 'Back' }).click(); await a.page.getByRole('button', { name: 'Main menu' }).click(); await expect(a.page.getByRole('button', { name: 'Back to Champagne bingo' })).toBeVisible(); await shot(a.page, 'menu-named')
+})
+
+test('someone away for the full house and the end sees the burn, then the podium', async ({ browser }) => {
+  const a = await phone(browser, 'Sam'), b = await phone(browser, 'Priya'), code = await host(a.page, 'Sam'); await join(b.page, code, 'Priya'); await Promise.all([make(a.page, 'Moon', 'Sam'), make(b.page, 'Cat', 'Priya')]); await expect(a.page.getByText('Not finished')).toHaveCount(0); await a.page.click('#start'); await Promise.all([settled(a.page, 2), settled(b.page, 2)])
+  await press(b.page, 0); await expect.poll(() => a.page.evaluate(() => table.pieces.find((x: any) => x.name === 'Priya').ticks)).toBe(1); await b.page.close(); for (const i of [0, 1, 2, 3, 5, 6, 7, 8]) await press(a.page, i)
+  await expect(a.page.locator('.banner')).toContainText('You got a full house'); await a.page.click('#ranks'); await a.page.click('#end'); await a.page.click('#endNow'); await a.page.waitForTimeout(600)
+  const back = await b.ctx.newPage(); watch(back, 'Priya'); await back.goto(`/${code}`); await expect(back.locator('.banner')).toContainText('Sam got a full house'); expect(await back.locator('.podium').count()).toBe(0)
+  for (const p of [a.page, back]) await expect(p.locator('.podium [role=status]')).toHaveText('First: Sam, Full house. Second: Priya, 1 square', { timeout: 15000 })
+  expect(await back.evaluate(() => table.queue.length)).toBe(0)
 })

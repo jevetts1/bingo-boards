@@ -9,6 +9,7 @@ import type { Player, Room } from '../model/types.ts'
 import { Table, type Banner } from '../table/table.ts'
 import { Invite, People } from './Lobby.tsx'
 import { Pad } from './Pad.tsx'
+import { PodiumScreen } from './Podium.tsx'
 
 type Props = { view: RoomView; room: Room; me: Player }
 const firstVisit = (code: string) => { try { const k = `bingo:${code}:arrived`, was = localStorage.getItem(k); localStorage.setItem(k, '1'); return !was } catch { return true } }
@@ -16,7 +17,7 @@ const firstVisit = (code: string) => { try { const k = `bingo:${code}:arrived`, 
 export function TablePage({ view, room, me, leave }: Props & { leave(): void }) {
   const canvas = useRef<HTMLCanvasElement>(null), table = useRef<Table | null>(null), now = useRef({ view, room, me }), ticks = useRef(me.ticks), saving = useRef(0), hush = useRef(0)
   const [focus, setFocus] = useState<string | null>(null), [unseen, setUnseen] = useState(0), [banner, setBanner] = useState<Banner | null>(null), [show, setShow] = useState(false)
-  const [open, setOpen] = useState<'ranks' | 'note' | null>(null), [late, setLate] = useState(false), [saved, setSaved] = useState(0)
+  const [open, setOpen] = useState<'ranks' | 'note' | 'podium' | null>(null), [late, setLate] = useState(false), [saved, setSaved] = useState(0)
   now.current = { view, room, me }
   // While a tap is being saved, updates can still carry the ticks from before it. Taking those would lose the tap.
   useEffect(() => { if (!saving.current) ticks.current = me.ticks }, [me.ticks, saved])
@@ -44,9 +45,13 @@ export function TablePage({ view, room, me, leave }: Props & { leave(): void }) 
   // Put every board down together, rather than one at a time as they load.
   const loaded = view.notes && view.events && view.boards[me.id] && (late || view.players.every((p) => !p.ready || view.boards[p.id] !== undefined))
   useEffect(() => { if (loaded) table.current!.sync({ room, meId: me.id, players: view.players, boards: view.boards, notes: view.notes!, events: view.events! }) }, [view, loaded]) // eslint-disable-line
-  useEffect(() => { table.current!.hold(open === 'note') }, [open])
+  useEffect(() => { table.current!.hold(open === 'note' || open === 'podium') }, [open])
   useEffect(() => { table.current!.cover(!!banner) }, [banner])
-  useEffect(() => { if (room.state === 'ended') setOpen('ranks') }, [room.state])
+  useEffect(() => {
+    if (room.state !== 'ended') return setOpen((o) => (o === 'podium' ? null : o))
+    const wait = setInterval(() => { if (table.current!.busy) return; clearInterval(wait); setOpen('podium') }, 200)
+    return () => clearInterval(wait)
+  }, [room.state])
 
   const target = view.players.find((p) => p.id === focus)
   useEffect(() => { if (open === 'note' && !target) setOpen(null) }, [open, target]) // they were removed while you were writing
@@ -59,21 +64,22 @@ export function TablePage({ view, room, me, leave }: Props & { leave(): void }) 
       {target && target.id !== me.id && <button className="btn" id="addNote" onClick={() => setOpen('note')}>Add note</button>}
       <button className="btn" id="ranks" onClick={() => setOpen('ranks')}>Leaderboard</button>
     </nav>
-    {open && <div className="veil" onClick={() => setOpen(null)} />}
-    {open === 'ranks' && <Leaderboard view={view} room={room} me={me} leave={leave} close={() => setOpen(null)} visit={(id) => { setOpen(null); table.current!.goTo(id) }} />}
+    {open === 'podium' && <PodiumScreen view={view} room={room} close={() => setOpen(null)} leave={leave} />}
+    {(open === 'ranks' || open === 'note') && <div className="veil" onClick={() => setOpen(null)} />}
+    {open === 'ranks' && <Leaderboard view={view} room={room} me={me} leave={leave} podium={() => setOpen('podium')} close={() => setOpen(null)} visit={(id) => { setOpen(null); table.current!.goTo(id) }} />}
     {open === 'note' && target && <NoteBox to={target} me={me} close={() => setOpen(null)} stick={(body) => { setOpen(null); leaveNote(room.code, { on: target.id, by: me.id, ...body, x: 70 + Math.random() * (S - 140), y: 70 + Math.random() * (S - 140), a: Math.random() * 0.4 - 0.2 }).catch(console.error) }} />}
   </div>
 }
 
-function Leaderboard({ view, room, me, close, visit, leave }: Props & { leave(): void; close(): void; visit(id: string): void }) {
+function Leaderboard({ view, room, me, close, visit, leave, podium }: Props & { leave(): void; podium(): void; close(): void; visit(id: string): void }) {
   const [more, setMore] = useState<'invite' | 'end' | 'players' | null>(null), over = room.state === 'ended', host = room.host === me.id
   return <section className="panel low" aria-label="Leaderboard">
     <header><h1>{more === 'players' ? 'Players' : over ? 'Final leaderboard' : 'Leaderboard'}</h1><button className="link" onClick={close}>Close</button></header>
-    {more === 'players' ? <People view={view} room={room} me={me} /> : <ol className="ranks">{ranking(view.players, room.size).map((p) => <li key={p.id}><button data-player={p.name} onClick={() => visit(p.id)}><span>{p.name}</span><span className="n">{p.lines} {p.lines === 1 ? 'line' : 'lines'}</span><span className="c">{Array.from({ length: p.count }, (_, i) => <img key={i} alt="" src={stampUrl(p.stamp, colorOf(p.color))} />)}</span></button></li>)}</ol>}
+    {more === 'players' ? <People view={view} room={room} me={me} /> : <ol className="ranks">{ranking(view.players, room.size).map((p) => <li key={p.id}><button data-player={p.name} onClick={() => visit(p.id)}><span>{p.name}</span><span className="n">{p.lines} {p.lines === 1 ? 'bingo' : 'bingos'}</span><span className="c">{Array.from({ length: p.count }, (_, i) => <img key={i} alt="" src={stampUrl(p.stamp, colorOf(p.color))} />)}</span></button></li>)}</ol>}
     {more === 'invite' && <Invite room={room} own={`${location.origin}/${room.code}#me=${me.id}.${view.secret}`} />}
     {more === 'end' && <div className="sure"><p>End the game for everyone?</p><div className="row"><button className="btn light" onClick={() => setMore(null)}>Cancel</button><button className="btn go" id="endNow" onClick={() => { setMore(null); setState(room.code, 'ended').catch(console.error) }}>End game</button></div></div>}
     {more === 'players' && <div className="row menu"><button className="btn light" onClick={() => setMore(null)}>Back</button></div>}
-    {more !== 'end' && more !== 'players' && <div className="row menu"><button className="btn light" onClick={() => setMore(more ? null : 'invite')}>Invite</button><button className="btn light" onClick={leave}>Main menu</button>{host && <button className="btn light" id="players" onClick={() => setMore('players')}>Players</button>}{host && (over ? <button className="btn light" id="reopen" onClick={() => { setState(room.code, 'playing').catch(console.error); close() }}>Reopen game</button> : <button className="btn light" id="end" onClick={() => setMore('end')}>End game</button>)}</div>}
+    {more !== 'end' && more !== 'players' && <div className="row menu">{over && <button className="btn light" onClick={podium}>Podium</button>}<button className="btn light" onClick={() => setMore(more ? null : 'invite')}>Invite</button><button className="btn light" onClick={leave}>Main menu</button>{host && <button className="btn light" id="players" onClick={() => setMore('players')}>Players</button>}{host && (over ? <button className="btn light" id="reopen" onClick={() => { setState(room.code, 'playing').catch(console.error); close() }}>Reopen game</button> : <button className="btn light" id="end" onClick={() => setMore('end')}>End game</button>)}</div>}
   </section>
 }
 

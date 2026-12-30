@@ -6,13 +6,13 @@ Built with React, TypeScript, Canvas 2D and Firebase.
 
 Play it at https://bingo-boards.web.app
 
-| Draw your stamp | Write your squares | Everyone's boards |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/stamp.png" width="240" alt="Drawing a cocktail glass on a pixel grid, with colours to pick from"> | <img src="docs/screenshots/squares.png" width="240" alt="A 4x4 board being filled in, with everyone else's progress below"> | <img src="docs/screenshots/table.png" width="240" alt="Four boards lying at different angles on one table"> |
+| Draw your stamp | Write your squares | Everyone's boards | Leave a note |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/stamp.png" width="200" alt="Drawing a cocktail glass on a pixel grid, with colours to pick from"> | <img src="docs/screenshots/squares.png" width="200" alt="A 4x4 board being filled in, with everyone else's progress below"> | <img src="docs/screenshots/table.png" width="200" alt="Four boards lying at different angles on one table"> | <img src="docs/screenshots/board.png" width="200" alt="A board with two sticky notes on it, one written and one drawn"> |
 
-| Leave a note | Get bingo | Someone gets a full house |
-| :---: | :---: | :---: |
-| <img src="docs/screenshots/board.png" width="240" alt="A board with two sticky notes on it, one written and one drawn"> | <img src="docs/screenshots/bingo.png" width="240" alt="Confetti over a board with a finished diagonal"> | <img src="docs/screenshots/burn.png" width="240" alt="A board burning away after another player's full house"> |
+| Get bingo | See who's ahead | First full house | The podium |
+| :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/bingo.png" width="200" alt="Confetti over a board with a finished diagonal"> | <img src="docs/screenshots/leaderboard.png" width="200" alt="A leaderboard with each player's bingos and stamps"> | <img src="docs/screenshots/burn.png" width="200" alt="A board burning away after another player's full house"> | <img src="docs/screenshots/podium.png" width="200" alt="The top three players' stamps on towers of bingo squares, with a crown on the winner"> |
 
 ## Run it
 
